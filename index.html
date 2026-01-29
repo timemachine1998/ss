@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Timemachine Club Snail Factory</title>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+
+        :root {
+            --win-gray: #e4e4e4; 
+            --win-blue: #000080;
+            --font-main: 'VT323', monospace;
+            --pink-accent: #ffb6c1;
+        }
+
+        * {
+            cursor: none !important;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0; padding: 0; height: 100%; width: 100%;
+            overflow: hidden; position: fixed; 
+        }
+
+        body {
+            background: transparent;
+            font-family: var(--font-main);
+            display: block; 
+            user-select: none;
+        }
+
+        /* 背景層動畫 */
+        .animated-bg {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: -1; background-color: #ffffff;
+            background-image: radial-gradient(circle, #ffd1dc 20%, transparent 20%);
+            background-position: 0 0; background-size: 60px 60px;
+            animation: moveDots 4s linear infinite; pointer-events: none;
+        }
+
+        @keyframes moveDots {
+            0% { background-position: 0 0; }
+            100% { background-position: 60px 60px; }
+        }
+
+        .scanlines {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.1) 50%, rgba(0,0,0,0.1));
+            background-size: 100% 4px; pointer-events: none; z-index: 9999;
+        }
+
+        #custom-cursor {
+            width: 30px; height: 30px; position: fixed; pointer-events: none; z-index: 10000;
+            top: 0; left: 0; transform: translate3d(-50%, -50%, 0); 
+            will-change: transform; mix-blend-mode: normal;
+            display: flex; justify-content: center; align-items: center;
+        }
+        #custom-cursor::before {
+            content: ''; position: absolute; width: 4px; height: 100%;
+            background: var(--pink-accent); border: 1px solid black; box-shadow: 0 0 4px white;
+        }
+        #custom-cursor::after {
+            content: ''; position: absolute; width: 100%; height: 4px;
+            background: var(--pink-accent); border: 1px solid black; box-shadow: 0 0 4px white;
+        }
+
+        .window-frame {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%) translateZ(0); 
+            width: 95%; max-width: 900px; height: 95vh; max-height: 650px;
+            background: var(--win-gray);
+            border: 3px solid #fff; border-right-color: #404040; border-bottom-color: #404040;
+            box-shadow: 5px 5px 15px rgba(0,0,0,0.1);
+            display: flex; flex-direction: column; z-index: 10;
+        }
+
+        .title-bar {
+            background: var(--win-blue); color: white; padding: 4px 8px;
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 20px; flex-shrink: 0;
+        }
+
+        .title-buttons button {
+            background: var(--win-gray); border: 1px solid #fff;
+            border-right-color: #404040; border-bottom-color: #404040;
+            width: 20px; height: 20px; font-family: inherit; line-height: 14px;
+        }
+
+        .marquee {
+            background: black; color: var(--pink-accent); padding: 5px;
+            overflow: hidden; white-space: nowrap;
+            border-bottom: 2px solid #808080; font-size: 18px; flex-shrink: 0;
+        }
+        .marquee span {
+            display: inline-block; padding-left: 100%; animation: scroll 15s linear infinite;
+        }
+        @keyframes scroll { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
+
+        .game-layout {
+            display: flex; flex: 1; padding: 10px; gap: 15px; overflow: hidden;
+            flex-direction: row; 
+        }
+
+        .left-section {
+            flex: 2; display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0;
+        }
+
+        .preview-wrapper {
+            flex: 1;
+            border: 3px solid #404040; border-right-color: #fff; border-bottom-color: #fff;
+            background: white; position: relative; overflow: hidden;
+            touch-action: none;
+        }
+
+        /* 畫布區域 */
+        .preview-area {
+            width: 100%; height: 100%; position: relative; overflow: hidden;
+            /* 修正：加入白色背景，避免截圖時出現透明縫隙變黑線 */
+            background-color: #ffffff;
+        }
+
+        /* 背景圖層樣式 */
+        #bg-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            object-fit: cover; z-index: 0; pointer-events: none;
+            /* 修正：直接用濾鏡調亮，取代遮罩層，解決黑線問題 */
+            filter: brightness(1.2);
+        }
+
+        /* 物件定位 (電腦版預設) */
+        #snail-layer { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 60%; height: auto; pointer-events: none; z-index: 1; }
+        #shell-layer { position: absolute; top: 44%; left: 65%; transform: translate(-50%, -50%); width: 33%; height: auto; pointer-events: none; z-index: 2; filter: drop-shadow(2px 2px 0 rgba(0,0,0,0.3)); }
+        
+        #antennae-layer { position: absolute; top: 22%; left: 42%; transform: translate(-50%, -50%); width: 12%; height: auto; pointer-events: none; z-index: 2; }
+        
+        #eyeshadow-layer { position: absolute; top: 36%; left: 39%; transform: translate(-50%, -50%); width: 8%; height: auto; pointer-events: none; z-index: 3; }
+        #nose-layer { position: absolute; top: 39%; left: 39%; transform: translate(-50%, -50%); width: 5%; height: auto; pointer-events: none; z-index: 4; }
+
+        .draggable-item {
+            position: absolute; font-size: 40px; z-index: 10;
+            filter: drop-shadow(2px 2px 0 rgba(0,0,0,0.5)); touch-action: none;
+        }
+        .draggable-item:active { transform: scale(1.1); }
+
+        .delete-zone {
+            position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+            background: red; color: white; padding: 5px 15px; font-size: 16px;
+            display: none; z-index: 99; border: 2px solid white; box-shadow: 3px 3px 0 black;
+        }
+
+        .bg-selector { display: flex; gap: 5px; justify-content: center; flex-shrink: 0; }
+        .bg-btn {
+            background: var(--win-gray);
+            border: 2px solid #fff; border-right-color: #404040; border-bottom-color: #404040;
+            padding: 5px 10px; font-family: inherit; font-size: 16px;
+        }
+        .bg-btn.active { background: #d0d0d0; border: 2px inset #404040; }
+
+        .controls {
+            flex: 1; display: flex; flex-direction: column; gap: 10px;
+            overflow-y: auto; padding-right: 20px; 
+            min-height: 0; border: 1px solid transparent;
+            touch-action: pan-y; overflow-x: hidden;
+            -webkit-overflow-scrolling: touch;
+        }
+        .controls::-webkit-scrollbar { width: 10px; background: var(--win-gray); }
+        .controls::-webkit-scrollbar-thumb { background: #808080; border: 1px solid white; }
+
+        fieldset {
+            border: 2px solid #fff; border-right-color: #808080; border-bottom-color: #808080;
+            padding: 10px; margin: 0; background: var(--win-gray);
+            width: 100%; box-sizing: border-box;
+        }
+        legend { font-size: 18px; padding: 0 5px; }
+
+        .snail-grid, .accessory-grid, .eyeshadow-grid, .nose-grid, .antennae-grid {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; width: 100%;
+        }
+
+        .option-btn {
+            width: 100%; aspect-ratio: 1; background: #fff;
+            border: 2px solid #808080; padding: 2px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .option-btn img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+
+        .accessory-btn {
+            background: transparent; border: 1px dashed #808080;
+            font-size: 24px; aspect-ratio: 1;
+            display: flex; align-items: center; justify-content: center; padding: 0;
+        }
+
+        .actions {
+            padding: 10px; display: flex; justify-content: flex-end; gap: 10px;
+            background: var(--win-gray); border-top: 2px solid #fff; flex-shrink: 0;
+        }
+        .win-btn {
+            background: var(--win-gray);
+            border: 2px solid #fff; border-right-color: #404040; border-bottom-color: #404040;
+            padding: 5px 20px; font-family: inherit; font-size: 18px;
+        }
+        .win-btn:active { border: 2px inset #404040; }
+
+        #save-modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 20000;
+            display: none; flex-direction: column; align-items: center; justify-content: center;
+            color: white; text-align: center;
+        }
+        #save-modal img {
+            max-width: 90%; max-height: 80%; border: 3px solid white; margin-bottom: 20px;
+        }
+        #save-modal .close-btn {
+            background: white; color: black; border: none; padding: 10px 20px;
+            font-family: var(--font-main); font-size: 20px; cursor: pointer;
+        }
+
+        @media (max-width: 768px) {
+            .window-frame {
+                width: 85vw; height: 90vh; left: 50%; top: 50%;
+            }
+            .title-bar { padding: 2px 4px; font-size: 16px; }
+            .game-layout { flex-direction: column; gap: 10px; padding: 5px; }
+            .left-section { flex: none; width: 100%; height: auto; }
+            .preview-wrapper { width: 100%; aspect-ratio: 1 / 1; flex: none; }
+            .controls { flex: 1; width: 100%; }
+            .bg-btn { padding: 4px 8px; font-size: 14px; }
+            .win-btn { padding: 4px 10px; font-size: 16px; }
+            
+            .snail-grid, .accessory-grid, .eyeshadow-grid, .nose-grid, .antennae-grid {
+                grid-template-columns: repeat(4, 1fr); gap: 8px;
+            }
+            .option-btn { padding: 4px; }
+            .option-btn img { width: 90%; height: 90%; }
+            .accessory-btn { font-size: 28px; }
+
+            /* === 修正 1: 手機版觸角位置 (25%) === */
+            #antennae-layer { 
+                top: 25% !important; 
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="animated-bg"></div>
+
+<div id="save-modal">
+    <p style="font-size: 20px; margin-bottom: 10px;">★ Long Press Image to Save ★</p>
+    <img id="result-img" src="">
+    <button class="close-btn" onclick="document.getElementById('save-modal').style.display='none'">CLOSE X</button>
+</div>
+
+<div class="scanlines"></div>
+<div id="custom-cursor"></div>
+
+<div class="window-frame">
+    <div class="title-bar">
+        <span>Timemachine_Club_v25.exe</span>
+        <div class="title-buttons">
+            <button>_</button><button>X</button>
+        </div>
+    </div>
+
+    <div class="marquee">
+        <span>★ Welcome to the Timemachine Club Snail Factory ( ᴖ ᴖ )♫ Please pick your favorite snail beauty...</span>
+    </div>
+
+    <div class="game-layout">
+        <div class="left-section">
+            <div class="preview-wrapper">
+                <div class="preview-area" id="canvas-area">
+                    <!-- 使用 img 標籤處理背景，移除遮罩層 -->
+                    <img id="bg-layer" src="" alt="Background">
+                    
+                    <img id="snail-layer" src="" alt="Snail Base">
+                    <img id="shell-layer" src="https://i.postimg.cc/RFrVj830/ss.png" alt="Snail Shell">
+                    <img id="antennae-layer" src="" alt="Antennae">
+                    <img id="eyeshadow-layer" src="" alt="Eyeshadow">
+                    <img id="nose-layer" src="" alt="Nose">
+                    
+                    <div id="delete-btn" class="delete-zone">DELETE ITEM</div>
+                </div>
+            </div>
+
+            <div class="bg-selector">
+                <button class="bg-btn active" onclick="changeBackground('https://i.postimg.cc/g26PHQf9/IMG-7273.jpg', this)">ROOM 1</button>
+                <button class="bg-btn" onclick="changeBackground('https://i.postimg.cc/GprSTfRj/IMG-7272.jpg', this)">ROOM 2</button>
+                <button class="bg-btn" onclick="changeBackground('https://i.postimg.cc/0MmdKvZC/IMG-7274.jpg', this)">ROOM 3</button>
+            </div>
+        </div>
+
+        <div class="controls">
+            <fieldset>
+                <legend>Snail Body Color</legend>
+                <div class="snail-grid" id="snail-options"></div>
+            </fieldset>
+
+            <fieldset>
+                <legend>Eyeshadow</legend>
+                <div class="eyeshadow-grid" id="eyeshadow-options"></div>
+            </fieldset>
+
+            <fieldset>
+                <legend>Nose Color</legend>
+                <div class="nose-grid" id="nose-options"></div>
+            </fieldset>
+
+            <fieldset>
+                <legend>Antennae Color</legend>
+                <div class="antennae-grid" id="antennae-options"></div>
+            </fieldset>
+
+            <fieldset>
+                <legend>Decorations</legend>
+                <div class="accessory-grid" id="accessories"></div>
+            </fieldset>
+        </div>
+    </div>
+
+    <div class="actions">
+        <button class="win-btn btn-reset" onclick="resetGame()">RESET</button>
+        <button class="win-btn btn-save" onclick="saveImage()">SAVE PIC</button>
+    </div>
+</div>
+
+<script>
+    const cursor = document.getElementById('custom-cursor');
+    const snailLayer = document.getElementById('snail-layer');
+    const shellLayer = document.getElementById('shell-layer');
+    const eyeshadowLayer = document.getElementById('eyeshadow-layer');
+    const noseLayer = document.getElementById('nose-layer');
+    const antennaeLayer = document.getElementById('antennae-layer');
+    const bgLayer = document.getElementById('bg-layer');
+    
+    const config = {
+        snails: [
+            'https://i.postimg.cc/ZBJcyRs5/s1.png',
+            'https://i.postimg.cc/7GXN1kjW/s2.png',
+            'https://i.postimg.cc/ZBjLPSXQ/s3.png',
+            'https://i.postimg.cc/Vr4F982T/s4.png',
+            'https://i.postimg.cc/gX4KyW11/s5.png',
+            'https://i.postimg.cc/q6RxjFdY/s6.png',
+            'https://i.postimg.cc/643fYPNg/s7.png',
+            'https://i.postimg.cc/vxBt3KsF/s8.png'
+        ],
+        eyeshadows: [
+            'https://i.postimg.cc/fT8hQF3K/e1.png',
+            'https://i.postimg.cc/MK98J4cg/e2.png',
+            'https://i.postimg.cc/VLKcPTSp/e3.png',
+            'https://i.postimg.cc/280fNJqJ/e4.png',
+            'https://i.postimg.cc/vH0dwj1K/e5.png'
+        ],
+        noses: [
+            'https://i.postimg.cc/m2Zg9J0f/n1.png',
+            'https://i.postimg.cc/zXDGh69v/n2.png',
+            'https://i.postimg.cc/CLMx8XWK/n3.png',
+            'https://i.postimg.cc/TY23bFZY/n4.png',
+            'https://i.postimg.cc/Gh3mDVZm/n5.png'
+        ],
+        antennae: [
+            'https://i.postimg.cc/Qdgd2sGr/q1.png',
+            'https://i.postimg.cc/x1G1wYDq/q2.png',
+            'https://i.postimg.cc/CxCx3YTM/q3.png',
+            'https://i.postimg.cc/cL7LpZyv/q4.png',
+            'https://i.postimg.cc/YCNC5kKh/q5.png'
+        ],
+        accessories: [ 
+            '🎀', '🎩', '👑', '💍', '💎', '🔮', '🧸', '🐰', '🐸', '🍄', 
+            '🌸', '🌷', '🌹', '🌻', '🍀', '🍓', '🍒', '🍑', '🍦', '🍩', 
+            '🍪', '🍬', '🍭', '🍼', '🧊', '🎸', '🎮', '📱', '💿', '💾'
+        ]
+    };
+
+    function init() {
+        renderSnailOptions();
+        renderEyeshadowOptions();
+        renderNoseOptions();
+        renderAntennaeOptions(); 
+        renderAccessories();
+        
+        setSnailBody(config.snails[0]);
+        setEyeshadow(config.eyeshadows[0]);
+        setNose(config.noses[0]);
+        setAntennae(config.antennae[0]);
+        
+        changeBackground('https://i.postimg.cc/g26PHQf9/IMG-7273.jpg', document.querySelector('.bg-btn'));
+    }
+
+    document.addEventListener('mousemove', (e) => {
+        cursor.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
+    });
+    document.addEventListener('touchmove', (e) => {
+        const t = e.touches[0];
+        cursor.style.transform = `translate3d(${t.clientX}px, ${t.clientY}px, 0) translate(-50%, -50%)`;
+    }, { passive: true });
+
+    document.addEventListener('mousedown', createPixelSparkles);
+    document.addEventListener('touchstart', (e) => createPixelSparkles({ pageX: e.touches[0].pageX, pageY: e.touches[0].pageY }), { passive: true });
+
+    function createPixelSparkles(e) {
+        const count = 5; const colors = ['#fff', '#ff00ff', '#00ffff']; 
+        const fragment = document.createDocumentFragment();
+        for (let i = 0; i < count; i++) {
+            const sp = document.createElement('div'); sp.className = 'sparkle';
+            sp.textContent = '+';
+            sp.style.color = colors[Math.floor(Math.random() * colors.length)];
+            sp.style.left = e.pageX + 'px'; sp.style.top = e.pageY + 'px';
+            sp.style.fontSize = (10 + Math.random() * 10) + 'px';
+            const angle = Math.random() * 6.28; const dist = 20 + Math.random() * 30;
+            sp.animate([
+                { transform: `translate(-50%,-50%) scale(1)`, opacity: 1 }, 
+                { transform: `translate(calc(-50% + ${Math.cos(angle)*dist}px), calc(-50% + ${Math.sin(angle)*dist}px)) scale(0)`, opacity: 0 }
+            ], { duration: 400, fill: 'forwards' });
+            fragment.appendChild(sp); setTimeout(() => sp.remove(), 400);
+        }
+        document.body.appendChild(fragment);
+    }
+
+    function changeBackground(imgUrl, btn) {
+        bgLayer.src = imgUrl; 
+        document.querySelectorAll('.bg-btn').forEach(b => b.classList.remove('active'));
+        if(btn) btn.classList.add('active');
+    }
+    
+    function renderSnailOptions() {
+        const container = document.getElementById('snail-options');
+        container.innerHTML = '';
+        config.snails.forEach(url => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn';
+            const img = document.createElement('img');
+            img.src = url;
+            btn.appendChild(img);
+            btn.onmousedown = (e) => { e.stopPropagation(); setSnailBody(url); }; 
+            container.appendChild(btn);
+        });
+    }
+
+    function renderEyeshadowOptions() {
+        const container = document.getElementById('eyeshadow-options');
+        container.innerHTML = '';
+        config.eyeshadows.forEach(url => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn';
+            const img = document.createElement('img');
+            img.src = url;
+            btn.appendChild(img);
+            btn.onmousedown = (e) => { e.stopPropagation(); setEyeshadow(url); }; 
+            container.appendChild(btn);
+        });
+    }
+
+    function renderNoseOptions() {
+        const container = document.getElementById('nose-options');
+        container.innerHTML = '';
+        config.noses.forEach(url => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn';
+            const img = document.createElement('img');
+            img.src = url;
+            btn.appendChild(img);
+            btn.onmousedown = (e) => { e.stopPropagation(); setNose(url); }; 
+            container.appendChild(btn);
+        });
+    }
+
+    function renderAntennaeOptions() {
+        const container = document.getElementById('antennae-options');
+        container.innerHTML = '';
+        config.antennae.forEach(url => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn';
+            const img = document.createElement('img');
+            img.src = url;
+            btn.appendChild(img);
+            btn.onmousedown = (e) => { e.stopPropagation(); setAntennae(url); }; 
+            container.appendChild(btn);
+        });
+    }
+
+    function setSnailBody(url) {
+        snailLayer.src = url;
+        const anim = [{ transform: 'translate(-50%, -50%) scale(0.9)', opacity: 0.8 }, { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }];
+        snailLayer.animate(anim, { duration: 150 });
+        shellLayer.animate(anim, { duration: 150 });
+        eyeshadowLayer.animate(anim, { duration: 150 });
+        noseLayer.animate(anim, { duration: 150 });
+        antennaeLayer.animate(anim, { duration: 150 });
+    }
+
+    function setEyeshadow(url) {
+        eyeshadowLayer.src = url;
+        eyeshadowLayer.animate([
+            { transform: 'translate(-50%, -50%) scale(0.8)', opacity: 0.5 },
+            { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }
+        ], { duration: 150 });
+    }
+
+    function setNose(url) {
+        noseLayer.src = url;
+        noseLayer.animate([
+            { transform: 'translate(-50%, -50%) scale(0.8)', opacity: 0.5 },
+            { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }
+        ], { duration: 150 });
+    }
+
+    function setAntennae(url) {
+        antennaeLayer.src = url;
+        antennaeLayer.animate([
+            { transform: 'translate(-50%, -50%) scale(0.8)', opacity: 0.5 },
+            { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }
+        ], { duration: 150 });
+    }
+
+    function renderAccessories() {
+        const container = document.getElementById('accessories');
+        container.innerHTML = '';
+        config.accessories.forEach(emoji => {
+            const btn = document.createElement('button'); 
+            btn.className = 'accessory-btn'; 
+            btn.textContent = emoji;
+            btn.onmousedown = (e) => { e.stopPropagation(); addAccessory(emoji); }; 
+            container.appendChild(btn);
+        });
+    }
+
+    function addAccessory(emoji) {
+        const canvas = document.getElementById('canvas-area');
+        const el = document.createElement('div'); 
+        el.className = 'draggable-item'; 
+        el.textContent = emoji;
+        el.style.left = (canvas.offsetWidth/2 - 20 + Math.random() * 40) + 'px'; 
+        el.style.top = (canvas.offsetHeight/2 - 20 + Math.random() * 40) + 'px';
+        el.ondblclick = () => {
+             el.style.transform = "scale(0)";
+             setTimeout(() => el.remove(), 200);
+        };
+        makeDraggable(el); 
+        canvas.appendChild(el);
+    }
+
+    function makeDraggable(el) {
+        let p1=0, p2=0, p3=0, p4=0; 
+        el.onmousedown = dragStart; el.ontouchstart = dragStart;
+        
+        function dragStart(e) { 
+            if(e.target.id === 'delete-btn') return;
+            if(e.type === 'touchstart') {
+                p3=e.touches[0].clientX; p4=e.touches[0].clientY; 
+            } else {
+                e.preventDefault();
+                p3=e.clientX; p4=e.clientY; 
+            }
+            document.onmouseup = end; document.onmousemove = drag; 
+            document.ontouchend = end; document.ontouchmove = drag; 
+            document.getElementById('delete-btn').style.display='block'; 
+            el.style.zIndex = 100;
+        }
+
+        function drag(e) { 
+            e.preventDefault(); 
+            let cx, cy; 
+            if(e.type==='touchmove'){ cx=e.touches[0].clientX; cy=e.touches[0].clientY; }
+            else{ cx=e.clientX; cy=e.clientY; } 
+            p1 = p3 - cx; p2 = p4 - cy; p3 = cx; p4 = cy; 
+            let t = el.offsetTop - p2; let l = el.offsetLeft - p1; 
+            const canvas = document.getElementById('canvas-area');
+            const cw = canvas.offsetWidth; const ch = canvas.offsetHeight;
+            if(t < -20) t = -20; if(l < -20) l = -20;
+            if(t > ch - 20) t = ch - 20; if(l > cw - 20) l = cw - 20;
+            el.style.top = t + "px"; el.style.left = l + "px"; 
+        }
+
+        function end() { 
+            document.onmouseup = null; document.onmousemove = null; 
+            document.ontouchend = null; document.ontouchmove = null; 
+            document.getElementById('delete-btn').style.display='none';
+            el.style.zIndex = 10;
+            if(parseInt(el.style.top) > document.getElementById('canvas-area').offsetHeight - 60) { el.remove(); }
+        }
+    }
+
+    function resetGame() { 
+        document.querySelectorAll('.draggable-item').forEach(i => i.remove()); 
+        setSnailBody(config.snails[0]);
+        setEyeshadow(config.eyeshadows[0]);
+        setNose(config.noses[0]);
+        setAntennae(config.antennae[0]);
+    }
+
+    function saveImage() { 
+        cursor.style.display='none'; 
+        document.getElementById('delete-btn').style.display='none'; 
+        
+        // === 修正 2: 強制 Scale = 2，這是手機最穩定的數值 ===
+        const scale = 2; 
+
+        html2canvas(document.getElementById('canvas-area'), {
+            scale: scale, 
+            useCORS: true, 
+            backgroundColor: '#ffffff', // 強制白底
+            logging: false,
+            allowTaint: true,
+            scrollX: 0,
+            scrollY: 0,
+            // 鎖定寬高
+            width: document.getElementById('canvas-area').offsetWidth,
+            height: document.getElementById('canvas-area').offsetHeight
+        }).then(originalCanvas => { 
+            const finalCanvas = document.createElement('canvas');
+            const ctx = finalCanvas.getContext('2d');
+            finalCanvas.width = originalCanvas.width;
+            finalCanvas.height = originalCanvas.height;
+            ctx.drawImage(originalCanvas, 0, 0);
+            
+            const text = 'https://timemachine1998.com';
+            
+            // === 修正 3: 手機版字體縮小 (3.5%) ===
+            const fontSize = Math.floor(finalCanvas.width * 0.035); 
+            ctx.font = fontSize + 'px "VT323", monospace'; 
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            const x = finalCanvas.width / 2;
+            const y = finalCanvas.height - (fontSize * 0.5);
+            
+            ctx.strokeStyle = 'black';
+            ctx.lineWidth = fontSize * 0.1; 
+            ctx.strokeText(text, x, y);
+            ctx.fillStyle = 'white';
+            ctx.fillText(text, x, y);
+            
+            const dataUrl = finalCanvas.toDataURL("image/png");
+            
+            if (window.innerWidth <= 768) {
+                const modal = document.getElementById('save-modal');
+                const resultImg = document.getElementById('result-img');
+                resultImg.src = dataUrl;
+                modal.style.display = 'flex';
+            } else {
+                const link = document.createElement('a'); 
+                link.download = 'timemachine-snail.png'; 
+                link.href = dataUrl;
+                document.body.appendChild(link);
+                link.click(); 
+                document.body.removeChild(link);
+            }
+            
+            cursor.style.display='flex'; 
+        }).catch(err => {
+            alert("Oops! Save failed.");
+            cursor.style.display='flex'; 
+        }); 
+    }
+
+    window.onload = init;
+</script>
+
+</body>
+</html>
